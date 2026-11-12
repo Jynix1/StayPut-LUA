@@ -32,6 +32,7 @@ old gameover screen deltarune
 		--	 love.graphics.print(item, x, 500 + spread, 0, 1, 1)
 		--	 love.graphics.setColor(color2)
 		--	 love.graphics.print(item, x, 500, 0, 1, 1)
+<<<<<<< HEAD
 		--end
 
 
@@ -153,3 +154,6 @@ local selectedItem = menu.selectedIndex
 			if currentscreen == "audiosettings" and selectedItem == 2 then
 				editingMasterVolume = true
 			end
+=======
+		--end
+>>>>>>> e728699 (v:0.1.4)

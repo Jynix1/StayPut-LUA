@@ -20,6 +20,8 @@ function Player.new(world, x, y)
 
     instance.isTweeningR = false
 
+    instance.isTweeningR = false
+
     instance.statusEffects = {}
 
     --[[ 
@@ -27,6 +29,12 @@ function Player.new(world, x, y)
     instance.statusEffects = {
     
         { id = "slowness", name = "Slowness", duration = 5, level = 2 },
+    
+    --[[ 
+    
+    instance.statusEffects = {
+    
+    { id = "slowness", name = "Slowness", duration = 5, level = 2 },
     
     }
 
@@ -40,6 +48,8 @@ function Player.new(world, x, y)
     instance.barHealTime = 0 
 
     instance.body = love.physics.newBody(world, x, y, "dynamic")
+    instance.radius = 25
+    instance.shape = love.physics.newCircleShape(instance.radius)
     instance.radius = 25
     instance.shape = love.physics.newCircleShape(instance.radius)
     instance.fixture = love.physics.newFixture(instance.body, instance.shape, 1)
@@ -74,6 +84,11 @@ function Player.new(world, x, y)
     instance.dashcolor = false
     instance.dashcooldown = 0
     instance.dashCDReduction = 0
+
+    instance.dashDamageTimer = 0
+
+    instance.maxwallbounceFXcd = 0.35
+    instance.wallbounceFXcd = 0
 
     instance.dashDamageTimer = 0
 
@@ -157,6 +172,7 @@ function Player.new(world, x, y)
     instance.starbouncePSystem:setEmissionRate(0)
     instance.starbouncePSystem:setSpeed(350)
     instance.starbouncePSystem:setSpin(12,1)
+    instance.starbouncePSystem:setSpread(math.pi/2)
     instance.starbouncePSystem:setSpread(math.pi/2)
     instance.starbouncePSystem:setLinearDamping(3)
     instance.starbouncePSystem:setLinearAcceleration(0,250,0,750)
@@ -243,6 +259,7 @@ function Player:draw()----------------------------------------------------------
     if #self.damageNumbers > 0 then
         for _, item in ipairs(self.damageNumbers) do
             love.graphics.setColor(item.r, item.g, item.b, 1)
+            love.graphics.setColor(item.r, item.g, item.b, 1)
             love.graphics.print(item.num,item.x,item.y,0,1-item.bouncy,1+item.bouncy)
         end
     end
@@ -328,6 +345,7 @@ function Player:dash(dx, dy, force)
     if dx == 0 and dy == 0 then
         -- fallback to current movement direction
 
+
         dx, dy = vx, vy
         if dx == 0 and dy == 0 then
             return
@@ -338,21 +356,33 @@ function Player:dash(dx, dy, force)
     dx = dx / length
     dy = dy / length
     local dashangle = math.atan2(dy,dx)
+    local dashangle = math.atan2(dy,dx)
 
     local dashSpeed = force * 1.8
 
+
     self.dashsfx:clone():play()
+
 
     self.body:setLinearVelocity((vx/2) + dx * dashSpeed,(vy/2) + dy * dashSpeed)
 
+
     self.dashcooldown = 2.5 - (self.dashCDReduction)
     self.dashDamageTimer = 0.5
+    self.dashDamageTimer = 0.5
     self.starbouncePSystem:setPosition(self.body:getX(), self.body:getY())
+    self.starbouncePSystem:setDirection(dashangle-math.pi)
     self.starbouncePSystem:setDirection(dashangle-math.pi)
     self.starbouncePSystem:emit(5)
 end
 
 function Player:wallbounce(force)
+    local cx,cy = self.body:getPosition()
+    local vx,vy = self.body:getLinearVelocity()
+    local targetXLeft,targetXRight = cx - 35,cx + 35
+    local wallOnLeft,wallOnRight = false,false
+
+    -- check wall on the left
     local cx,cy = self.body:getPosition()
     local vx,vy = self.body:getLinearVelocity()
     local targetXLeft,targetXRight = cx - 35,cx + 35
@@ -408,6 +438,7 @@ function Player:wallbounce(force)
 end
 
 function Player:resetDoubleJumps()
+
 
     local cx = self.body:getX() - 20
     local cy = self.body:getY()

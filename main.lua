@@ -596,6 +596,8 @@ local function drawBG(screenWidth, screenHeight)
 					love.graphics.setBlendMode("alpha")
 					love.graphics.setColor(0.882, 0, 1, 0.01)
 					love.graphics.circle("fill",element.x,element.y,6)
+					love.graphics.setColor(1, 0, 0, 0.010)
+					love.graphics.circle("fill",element.x,element.y,12)
 					love.graphics.setBlendMode("alpha")
 				end
 			end
@@ -706,7 +708,6 @@ function love.update(dt) --                                                     
 
 	for key, objType in pairs(spawnKeyConfig) do --------------------------------------------  place holder dev key
 		if love.keyboard.isDown(key) then
-
 			local data = spawnHold[key]
 			if not data then
 				spawnHold[key] = {
@@ -716,7 +717,6 @@ function love.update(dt) --                                                     
 				}
 				local newObject = object:new(533, 0, objType)
 				table.insert(objects, newObject)
-
 			else
 				data.timer = data.timer + dt
 				data.repeatTimer = data.repeatTimer - dt
@@ -1312,19 +1312,21 @@ function drawUpdNotification(timeAlive)
 end
 
 function love.errhand(error)
+	print("Uncaught error:", error)
 	love.graphics.reset()
+	local fallbackFont = love.graphics.getFont()
 
 	local width, height, flags = love.window.getMode()
 
 	local function draw()
 		love.graphics.clear(0, 0, 0, 1)
-		love.graphics.setFont(tobyfont)
+		love.graphics.setFont(tobyfont or fallbackFont)
 
 		love.graphics.print("---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------", 0, 0+height/16)
 		love.graphics.printf("uh oh :(", 0, height / 8,width,"center")
-		love.graphics.setFont(toby2font)
+		love.graphics.setFont(toby2font or fallbackFont)
 		love.graphics.printf(error, 0, 0 + height / 2,width,"center")
-		love.graphics.setFont(tobyfont)
+		love.graphics.setFont(tobyfont or fallbackFont)
 		love.graphics.print("---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------", 0, height-height/16)
 
 		love.graphics.present()

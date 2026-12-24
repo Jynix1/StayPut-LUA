@@ -25,6 +25,7 @@ function Projectile.new(world, x, y, direction, type)
         self.drawfunc = function ()
             love.graphics.setColor(1, 0, 0)
             love.graphics.circle("fill", self.body:getX(), self.body:getY(), self.radius)
+            love.graphics.setColor(1, 1, 1, 1)
         end
 
         local canvas = love.graphics.newCanvas(self.radius * 2, self.radius * 2)
@@ -32,6 +33,7 @@ function Projectile.new(world, x, y, direction, type)
             love.graphics.clear(0,0,0,0)
             love.graphics.setColor(1, 0, 0)
             love.graphics.circle("fill", self.radius, self.radius, self.radius)
+            love.graphics.setColor(1, 1, 1, 1)
         end
         )
         self.afterimageParticles = love.graphics.newParticleSystem(canvas)
@@ -62,6 +64,7 @@ function Projectile.new(world, x, y, direction, type)
         self.draw = function ()
             love.graphics.setColor(1, 0, 0)
             love.graphics.circle("fill", self.body:getX(), self.body:getY(), self.radius)
+            love.graphics.setColor(1, 1, 1, 1)
         end
         
         local vx = self.speed * math.cos(direction)
@@ -87,13 +90,32 @@ function Projectile.new(world, x, y, direction, type)
         self.canKB = true
         self.timepassed = 0
 
+		local canvas = love.graphics.newCanvas(self.radius * 4, self.radius * 4)
+		canvas:renderTo(function()
+			love.graphics.clear(0, 0, 0, 0)
+			love.graphics.setColor(0.239, 0.239, 0.239)
+			love.graphics.circle("fill", self.radius*2, self.radius*2, self.radius*2)
+			love.graphics.setColor(1, 1, 1, 1)
+		end)
+		self.smokeParticles = love.graphics.newParticleSystem(canvas)
+
+		self.smokeParticles:setParticleLifetime(0.6)
+		self.smokeParticles:setSpeed(0)
+		self.smokeParticles:setColors(1, 1, 1, 0.5, 1, 1, 1, 0)
+		self.smokeParticles:setEmissionRate(16)
+		self.smokeParticles:setSizes(1,0.5,0)
+
         self.draw = function ()
+            love.graphics.setColor(1,1,1,1)
+            love.graphics.draw(self.smokeParticles)
+
             local rand = love.math.random(5, 16)
             love.graphics.setLineWidth(rand)
             love.graphics.setColor(0.4, 0.4, 0.4,0.5)
             love.graphics.circle("line", self.body:getX(), self.body:getY(), self.radius+5)
             love.graphics.setColor(0.05, 0.05, 0.05)
             love.graphics.circle("fill", self.body:getX(), self.body:getY(), self.radius)
+            love.graphics.setColor(1, 1, 1, 1)
         end
 
         local vx = self.speed * math.cos(direction)
@@ -131,6 +153,7 @@ function Projectile.new(world, x, y, direction, type)
                 love.graphics.rotate(self.body:getAngle())
                 love.graphics.rectangle("fill", -self.width / 2, -self.height / 2, self.width, self.height)
             love.graphics.pop()
+            love.graphics.setColor(1, 1, 1, 1)
         end
 
         local vx = self.speed * math.cos(direction)
@@ -163,6 +186,11 @@ function Projectile:update(dt)
         self.body:getY()
     )
         self.afterimageParticles:update(dt)
+    end
+
+    if self.smokeParticles then 
+        self.smokeParticles:update(dt) 
+        self.smokeParticles:setPosition(self.body:getPosition())
     end
 
     if player and not self.hasHit then

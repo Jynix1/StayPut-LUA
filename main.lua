@@ -5,8 +5,11 @@
 if os.getenv("LOVE2D_TOOLS") then
 	pcall(require, "_love2d_tools_bridge")
 end
+print(love.getVersion())
+print(love.graphics.getRendererInfo())
+print("\n")
 
-GAME_VER = "v0.1.4"
+GAME_VER = "v0.1.5"
 
 local updNotifTime = 0
 
@@ -20,7 +23,6 @@ local discordRPC = require("lib/discordRPC")
 
 local Player = require("baller")
 local object = require("objects")
-local boss = require("bosses")
 
 local https = require("https")
 local json = require("lib/json")
@@ -47,6 +49,7 @@ local lastEnemy = nil
 
 local discordrefreshTimer = 0
 
+
 -- Runtime state
 local gameoverOptions = {
 	[1] = "RESTART EXPERIMENT",
@@ -57,7 +60,7 @@ local gameoverSelected = 0
 local gameoverTimeAt = nil
 greenFlashAlpha = 0
 
-local quitCount = 0
+quitCount = 0
 local quitCountTimer = 3
 
 local function removenum(id)
@@ -76,16 +79,19 @@ end
 local clickimg = love.graphics.newImage("sprites/skullparti.png")
 local clickParticleSystem = love.graphics.newParticleSystem(clickimg)
 clickParticleSystem:setSpinVariation(1)
-clickParticleSystem:setParticleLifetime(1.5,2)
+clickParticleSystem:setParticleLifetime(1.75)
 clickParticleSystem:setEmissionArea("normal",0,0)
-clickParticleSystem:setSpread(math.pi * 2)
-clickParticleSystem:setSpeed(75,125)
+clickParticleSystem:setSpread(0) -- direction should be set manually when emitting these
+clickParticleSystem:setSpeed(125)
 clickParticleSystem:setColors(1,1,1,0,1,1,1,0.5,1,1,1,0)
 clickParticleSystem:setSizes(0.06)
 clickParticleSystem:setLinearAcceleration(0,300)
-keybind_WIP_timer = 0
-keybind_toBeEdited = nil
-editingMasterVolume = false
+
+keyEditing = {
+	keybind_WIP_timer = 0,
+	keybind_toBeEdited = "",
+	editingMasterVolume = false
+}
 
 -- Click effects
 local clickfx = love.graphics.newCanvas(240,200)
@@ -94,7 +100,7 @@ clickfx:renderTo(function ()
 end)
 local clickfxSquareSystem = love.graphics.newParticleSystem(clickfx)
 clickfxSquareSystem:setSizes(1,0)
-clickfxSquareSystem:setParticleLifetime(0.4)
+clickfxSquareSystem:setParticleLifetime(0.3)
 clickfxSquareSystem:setSpeed(0)
 clickfxSquareSystem:setColors(1,0,0,1,1,0,0,0)
 
@@ -343,7 +349,6 @@ local spawnKeyConfig = { --
 	["7"] = "tripmine",
 	["8"] = "cannon",
 	["9"] = "popper",
-	["0"] = "clone",
 }
 
 -- Discord presence
@@ -386,9 +391,40 @@ function love.load()
 
 	love.physics.setMeter(64)
 	world = love.physics.newWorld(0, 15 * 64, true)
+	
+	function beginContact(a,b)
+	for _, boss in ipairs(bosses) do
+		if a == boss.fixture or b == boss.fixture then
+			if boss.name == "boss1" then
+				if boss.currentbehavior == "charge" and (a == floorFixture or b == floorFixture) then
+					local cx,cy = boss.newBody:getPosition()
+
+					local bounds = {
+						["top"] = 0,
+						["left"] = 190,
+						["right"] = 878,
+					}	
+
+					if cx > bounds["left"] and cx < bounds["right"] then
+						boss.jumpfunc(250)
+					else
+						boss.newBody:setLinearVelocity(0,-1000)
+					end
+				end
+			end
+		end
+	end
+	end
+
+	function endContact(a,b)
+
+	end
+
+	world:setCallbacks(beginContact, endContact)
 
 	Keybinds = {
 		["Jump"] = "space",
+		["Up"] = "w",
 		["Left"] = "a",
 		["Right"] = "d",
 		["Down"] = "s",
@@ -436,6 +472,8 @@ function love.load()
 
 	hpImg = love.graphics.newImage("sprites/mint/hp.png")
 
+	gameStopTimer = 0
+
 	menuVisible = true
 	gameRunning = false
 	gameStarted = false
@@ -469,7 +507,7 @@ function love.load()
 		print("Discord Rich Presence unavailable:", discordRPC.status)
 	end
 	updateDiscordPresence()
-
+	
 	love.graphics.setDefaultFilter("nearest", "nearest")
 	settingsFont = love.graphics.newFont("fonts/tiny5.ttf", 35)
 	timerFont = love.graphics.newFont("fonts/tiny5.ttf", 48)
@@ -477,24 +515,6 @@ function love.load()
 	toby2font = love.graphics.newFont("fonts/toby.otf", 16)
 	smalltobyfont = love.graphics.newFont("fonts/toby.otf", 24)
 	consolefont = love.graphics.newFont("fonts/console.ttf",24)
-
-	function beginContact(a, b, contact)
-		local dataA = a:getUserData()
-		local dataB = b:getUserData()
-
-		local projectile = nil
-
-		if dataA and dataA.type == "projectile" then
-			projectile = dataA.owner
-		elseif dataB and dataB.type == "projectile" then
-			projectile = dataB.owner
-		end
-
-		if projectile and not projectile.hasHit then
-			projectile.hasHit = true
-			projectile.lifetime = 0
-		end
-	end
 
 	print("discordRPC.available =", discordRPC.available)
 	print("discordRPC.status =", discordRPC.status)
@@ -520,7 +540,7 @@ end
 -- Background effects
 local backgroundElements = {}
 local function createBgElement(type,x,y,dx,dy,lifetime)
-
+	
 	local e = {
 		type = type,
 		x = x or 0,
@@ -534,13 +554,13 @@ end
 
 local function drawBG(screenWidth, screenHeight)
 	local t = love.timer.getTime()
-
+	
 	canvas:renderTo(function()
 		if RoundData.level == 0 or not RoundData.ongoing then
 			love.graphics.clear(0, 0, 0)
 
 			love.graphics.setColor(0.2, 0.2, 0.2, 0.5)
-
+			
 			local amount = 4
 			local h = 90 / amount
 			local xvar = 0
@@ -646,6 +666,17 @@ end
 -- | MAIN UPDATE LOOP                                                         |
 -- +==========================================================================+
 function love.update(dt) --                                                                   ----  v v v  | main game loop |  v v v  ----
+	dt = math.min(dt,1/30)
+
+	keyEditing.keybind_WIP_timer = math.max(0, keyEditing.keybind_WIP_timer - dt)
+	gameStopTimer = math.max(0, gameStopTimer - dt)
+	if gameStopTimer > 0 then
+		Musichandler.pause()
+		return
+	end
+	drawButtons.updateEntrance(ChoiceButtons, dt)
+	drawButtons.updateEntrance(UpgradeChoiceButtons, dt)
+
 	if discordEnabled then
 		discordRPC.runCallbacks()
 		passivediscordupdate(dt)
@@ -654,7 +685,7 @@ function love.update(dt) --                                                     
 
 	menu.quitCount = quitCount
 
-	greenFlashAlpha = greenFlashAlpha - (0.4 * dt)
+	greenFlashAlpha = math.max(0, greenFlashAlpha - (0.4 * dt))
 
 	if quitCount > 0 then
 		quitCountTimer = quitCountTimer - dt
@@ -668,6 +699,7 @@ function love.update(dt) --                                                     
 		updateBG(dt)
 		clickParticleSystem:update(dt)
 		clickfxSquareSystem:update(dt)
+		otherrenders.update(dt)
 	end
 
 	love.audio.setVolume(MasterVolume)
@@ -677,23 +709,13 @@ function love.update(dt) --                                                     
 
 			local data = spawnHold[key]
 			if not data then
-				if key ~= "0" then
-					spawnHold[key] = {
-						timer = 0,
-						repeatTimer = 0,
-						type = objType,
-					}
-					local newObject = object:new(533, 0, objType)
-					table.insert(objects, newObject)
-				else
-					spawnHold[key] = {
-						timer = 0,
-						repeatTimer = 0,
-						type = objType,
-					}
-					local newBoss = boss:new(533,0,"clone")
-					table.insert(bosses,newBoss)
-				end
+				spawnHold[key] = {
+					timer = 0,
+					repeatTimer = 0,
+					type = objType,
+				}
+				local newObject = object:new(533, 0, objType)
+				table.insert(objects, newObject)
 
 			else
 				data.timer = data.timer + dt
@@ -804,8 +826,10 @@ function love.update(dt) --                                                     
 
 				if result == "upgrade" then
 					refreshUpgradeChoiceButtons()
+					drawButtons.startEntrance(UpgradeChoiceButtons)
 				elseif result == "enemy" then
 					refreshChoiceButtons()
+					drawButtons.startEntrance(ChoiceButtons)
 				end
 			end
 		else -- if intro hasnt been played before then
@@ -815,7 +839,7 @@ function love.update(dt) --                                                     
 				IntroSound:setPitch(2)
 				IntroSound:play()
 
-				IntroFrameDelay = 0.5
+				IntroFrameDelay = 0.35
 
 				if IntroFrame > 5 then
 					IntroPlaying = false
@@ -828,7 +852,7 @@ function love.update(dt) --                                                     
 			end
 		end -- intro check end
 	end
-	menu:update()
+	menu:update(dt)
 end
 
 -- LÖVE shutdown callback
@@ -860,11 +884,6 @@ function love.draw() --                                                         
 	love.graphics.translate(math.floor(offsetX), math.floor(offsetY))
 	love.graphics.scale(scale, scale)
 
-	if FPSCountToggle then
-		love.graphics.setFont(smalltobyfont)
-		love.graphics.setColor(1, 1, 1, 0.5)
-		love.graphics.print(FPSCount, 10, 565)
-	end
 
 	if gameStarted and not GAMEOVER then
 		drawGame()
@@ -898,7 +917,7 @@ function love.draw() --                                                         
 		drawPlayerUI()
 	end
 
-	if gameStarted and not GAMEOVER and RoundData.level > 1 then
+	if gameStarted and not GAMEOVER and RoundData.level > 1 and greenFlashAlpha > 0 then
 		love.graphics.setBlendMode("multiply","premultiplied")
 		love.graphics.setColor(1-(greenFlashAlpha*2),1,1-(greenFlashAlpha*1.8),1)
 		love.graphics.rectangle("fill",0,0,gameWidth,gameHeight)
@@ -915,15 +934,22 @@ function love.draw() --                                                         
 		drawUpdNotification(updNotifTime)
 	end
 
+	if FPSCountToggle then
+		love.graphics.setFont(smalltobyfont)
+		love.graphics.setColor(1, 1, 1, 0.5)
+		love.graphics.print(FPSCount, 10, 565)
+	end
+
 	-------------------
 	love.graphics.pop()
+	love.graphics.setColor(1, 1, 1, 1)
 end
 
 function drawGame()
 	cam:attach(0, 0, gameWidth, gameHeight, true)
-
+	
 	drawFloor()
-
+	
 	for _, obj in ipairs(objects) do -- drawing objects
 		obj:draw()
 	end
@@ -940,7 +966,7 @@ function drawGame()
 	love.graphics.draw(clickfxSquareSystem)
 	love.graphics.draw(clickParticleSystem)
 
-	player:draw() -- drawing one player
+	player:draw() -- drawing the one player
 
 	cam:detach() --------------
 
@@ -952,178 +978,85 @@ end
 -- +==========================================================================+
 -- Handles keyboard input for menus and developer controls.
 function love.keypressed(key)
-	if key == "f1" then
-		for i, item in pairs(RoundData.enemiesActive) do
-			print(i, item)
+
+	local keyActions = {
+		{
+			key = "f1",
+			desc = "Print enemiesActive",
+			action = function()
+				for i, item in pairs(RoundData.enemiesActive) do
+					print(i, item)
+				end
+			end,
+		},
+		{
+			key = "f4",
+			desc = "Clear console",
+			action = function()
+				print(string.rep("\n", 100))
+			end,
+		},
+		{
+			key = "0",
+			desc = "player hp = 0",
+			action = function()
+				player.hp = 0
+			end,
+		},
+		{
+			key = "backspace",
+			desc = "round time = 0",
+			requiresNormalInput = true,
+			action = function()
+				RoundData.time = 0
+			end,
+		},
+		{
+			key = "f11",
+			desc = "Toggle fullscreen",
+			requiresNormalInput = true,
+			action = function()
+				Fullscreen = not Fullscreen
+				love.window.setFullscreen(Fullscreen)
+				equipSound:clone():play()
+			end,
+		},
+	}
+
+	local normalInput = keyEditing.keybind_WIP_timer <= 0 and not keyEditing.editingMasterVolume
+	for _, keyAction in ipairs(keyActions) do
+		if key == keyAction.key and (not keyAction.requiresNormalInput or normalInput) then
+			keyAction.action()
 		end
 	end
 
-	if key == "f4" then -- clear console
-		print(string.rep("\n", 100))
-	end
-
-	local currentscreen = menu.currentScreen
-	if (keybind_WIP_timer <= 0) and (not editingMasterVolume) then
+	local currentscreen = menu.screen
+	if normalInput then
 		if key == "escape" and not IntroPlaying and not GAMEOVER then
-			if currentscreen == "settings" then
-				menuVisible = true
-				menu:setScreen("menu")
+			if menuVisible then
+				menu.menus[menu.screen]:goBack()
 			else
-				if gameStarted then
-					if menuVisible then
-						menuVisible = false
-						gameRunning = true
-					else
-						menuVisible = true
-						gameRunning = false
-					end
-				end
+				menuVisible = true
+				gameRunning = false
 			end
 			updateDiscordPresence()
 			return
 		end
 
-		if key == "backspace" then
-			RoundData.time = 0
-		end
-
-		if key == "f11" then
-			Fullscreen = not Fullscreen
-			love.window.setFullscreen(Fullscreen)
-			equipSound:clone():play()
-		end
-
-		if menuVisible then
-			if key == "up" or key == "w" then
-				movemenuSound:clone():play()
-				menu:selectUp()
-				return
-			elseif key == "down" or key == "s" then
-				movemenuSound:clone():play()
-				menu:selectDown()
-				return
-			end
-		end
+		--if menuVisible then
+		--	if key == "up" or key == "w" then
+		--		movemenuSound:clone():play()
+		--		menu:selectNext()
+		--		return
+		--	elseif key == "down" or key == "s" then
+		--		movemenuSound:clone():play()
+		--		menu:selectLast()
+		--		return
+		--	end
+		--end
 
 		if menuVisible and (key == "return" or key == "z") then -- lovely code
-			local selectedItem = menu.selectedIndex
-			local currentscreen = menu.currentScreen
-			selectSound:clone():play()
-			if currentscreen == "menu" and selectedItem == 1 then
-				menuVisible = false
-				gameRunning = true
-				gameStarted = true
-				settingsVisible = false
-				IntroPlaying = true
-				IntroFrame = 1
 
-				updateDiscordPresence()
-			end
-			if currentscreen == "menu" and selectedItem == 2 then
-				menu:setScreen("settings")
-				menuVisible = true
-				settingsVisible = true
-			end
-
-			if currentscreen == "menu" and selectedItem == 3 then
-				menu:setScreen("oldstayputs")
-				menuVisible = true
-			end
-
-			if currentscreen == "oldstayputs" and selectedItem == 1 then
-				menu:setScreen("menu")
-				menuVisible = true
-			end
-
-			if currentscreen == "oldstayputs" and selectedItem == 2 then
-				love.system.openURL("https://codetorch.net/en/projects/117367")
-			end
-
-			if currentscreen == "oldstayputs" and selectedItem == 3 then
-				love.system.openURL("https://stayput.my.canva.site/")
-			end
-
-			if currentscreen == "menu" and selectedItem == 4 then
-				if gameStarted then
-					if quitCount >= 3 then
-						love.event.quit()
-					else
-						quitCount = quitCount + 1
-					end
-				else
-					love.event.quit()
-				end
-			end
-
-			if currentscreen == "settings" and selectedItem == 1 then
-				menuVisible = true
-				menu:setScreen("menu")
-			end
-
-			if currentscreen == "settings" and selectedItem == 2 then
-				Fullscreen = not Fullscreen
-				love.window.setFullscreen(Fullscreen)
-				equipSound:clone():play()
-			end
-
-			if currentscreen == "settings" and selectedItem == 3 then
-				menuVisible = true
-				menu:setScreen("keybinds")
-			end
-
-			if currentscreen == "settings" and selectedItem == 4 then
-				menuVisible = true
-				menu:setScreen("audiosettings")
-			end
-
-			if currentscreen == "settings" and selectedItem == 5 then
-				FPSCountToggle = not FPSCountToggle
-				equipSound:clone():play()
-			end
-
-			if currentscreen == "keybinds" and selectedItem == 1 then
-				menuVisible = true
-				menu:setScreen("settings")
-			end
-
-			if currentscreen == "audiosettings" and selectedItem == 1 then
-				menuVisible = true
-				menu:setScreen("settings")
-			end
-
-			if currentscreen == "keybinds" and selectedItem == 2 then
-				keybind_WIP_timer = 5
-				keybind_toBeEdited = "Jump"
-			end
-
-			if currentscreen == "keybinds" and selectedItem == 2 then
-				keybind_WIP_timer = 5
-				keybind_toBeEdited = "Jump"
-			end
-
-			if currentscreen == "keybinds" and selectedItem == 3 then
-				keybind_WIP_timer = 5
-				keybind_toBeEdited = "Left"
-			end
-
-			if currentscreen == "keybinds" and selectedItem == 4 then
-				keybind_WIP_timer = 5
-				keybind_toBeEdited = "Right"
-			end
-
-			if currentscreen == "keybinds" and selectedItem == 5 then
-				keybind_WIP_timer = 5
-				keybind_toBeEdited = "Down"
-			end
-
-			if currentscreen == "keybinds" and selectedItem == 6 then
-				keybind_WIP_timer = 5
-				keybind_toBeEdited = "Dash"
-			end
-
-			if currentscreen == "audiosettings" and selectedItem == 2 then
-				editingMasterVolume = true
-			end
 		end
 
 		local elapsed
@@ -1133,7 +1066,7 @@ function love.keypressed(key)
 			elapsed = (love.timer.getTime() - gameoverTimeAt)
 		end
 
-		if GAMEOVER and (key == "w" or key == "up") and elapsed > 3 then
+		if GAMEOVER and (key == Keybinds["Up"] or key == "up") and elapsed > 3 then
 			if gameoverSelected == 0 then
 				gameoverSelected = 1
 			end
@@ -1163,22 +1096,20 @@ function love.keypressed(key)
 				selectSound:clone():play()
 			end
 		end
-		if key == "0" then --dev key
-			player.hp = 0
-		end
+
 	else
-		if keybind_WIP_timer > 0 then
+		if keyEditing.keybind_WIP_timer > 0 then
 			if key == "escape" then
 				errorSound:clone():play()
-				keybind_WIP_timer = 0
+				keyEditing.keybind_WIP_timer = 0
 			else
 				equipSound:clone():play()
-				Keybinds[keybind_toBeEdited] = key
-				keybind_WIP_timer = 0
+				Keybinds[keyEditing.keybind_toBeEdited] = key
+				keyEditing.keybind_WIP_timer = 0
 			end
 		end
-		if editingMasterVolume then
-			if key == "up" or key == "w" then
+		if keyEditing.editingMasterVolume then
+			if key == Keybinds["Up"] or key == "up" then
 				movemenuSound:clone():play()
 				MasterVolume = math.max(0,math.min(1,MasterVolume + (0.05)))
 			elseif key == "down" or key == "s" then
@@ -1199,13 +1130,18 @@ function love.mousepressed(mx, my, button)
 	local newx, newy = getVirtualMousePosition(mx, my)
 	if RoundData.enemyPicker and button == 1 and not GAMEOVER then
 		for i, btn in ipairs(ChoiceButtons) do
-			if newx >= btn.x and newx <= btn.x + btn.width and newy >= btn.y and newy <= btn.y + btn.height and gameRunning then
+			local btnY = drawButtons.getButtonY(btn)
+			if newx >= btn.x and newx <= btn.x + btn.width and newy >= btnY and newy <= btnY + btn.height and gameRunning then
 				if btn.id ~= nil then
 					table.insert(RoundData.enemiesActive, btn.id)
 					RoundData.enemyPicker = false
 					RoundData.ongoing = true
 					clickParticleSystem:setPosition(newx,newy)
-					clickParticleSystem:emit(7)
+					local pCount = 8
+					for ii = 0, pCount-1 do
+						clickParticleSystem:setDirection(2*math.pi * ii / pCount)
+						clickParticleSystem:emit(1)
+					end
 					clickfxSquareSystem:setPosition(btn.x+btn.width/2,btn.y+btn.height/2)
 					clickfxSquareSystem:emit(1)
 					selectbadSound:clone():play()
@@ -1217,7 +1153,8 @@ function love.mousepressed(mx, my, button)
 
 	if RoundData.upgradePicker and button == 1 and not GAMEOVER then
 		for i, btn in ipairs(UpgradeChoiceButtons) do
-			if newx >= btn.x and newx <= btn.x + btn.width and newy >= btn.y and newy <= btn.y + btn.height and gameRunning then
+			local btnY = drawButtons.getButtonY(btn)
+			if newx >= btn.x and newx <= btn.x + btn.width and newy >= btnY and newy <= btnY + btn.height and gameRunning then
 				if btn.id ~= nil then
 					table.insert(RoundData.upgradesActive, btn.id)
 					RoundData.upgradePicker = false
@@ -1227,6 +1164,12 @@ function love.mousepressed(mx, my, button)
 			end
 		end
 	end
+
+	menu:mousepressed(mx,my,button)
+end
+
+function love.mousereleased(mx,my,button)
+	menu:mousereleased(mx,my,button)
 end
 
 -- Discord presence refresh
@@ -1363,8 +1306,47 @@ function drawUpdNotification(timeAlive)
 	end
 
 	love.graphics.setFont(tobyfont)
-	
+
 	love.graphics.print(texttoshow, x,y,0,0.55,0.55)
+	love.graphics.setColor(1, 1, 1, 1)
+end
+
+function love.errhand(error)
+	love.graphics.reset()
+
+	local width, height, flags = love.window.getMode()
+
+	local function draw()
+		love.graphics.clear(0, 0, 0, 1)
+		love.graphics.setFont(tobyfont)
+
+		love.graphics.print("---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------", 0, 0+height/16)
+		love.graphics.printf("uh oh :(", 0, height / 8,width,"center")
+		love.graphics.setFont(toby2font)
+		love.graphics.printf(error, 0, 0 + height / 2,width,"center")
+		love.graphics.setFont(tobyfont)
+		love.graphics.print("---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------", 0, height-height/16)
+
+		love.graphics.present()
+	end
+
+	return function()
+		love.event.pump()
+
+		for name, a, b, c in love.event.poll() do
+			if name == "quit" then
+				return 1
+			elseif name == "keypressed" then
+				if a == "escape" then
+					return 1
+				elseif a == "c" then
+					love.system.setClipboardText(error)
+				end
+			end
+		end
+
+		draw()
+	end
 end
 
 Dev = require("dev")

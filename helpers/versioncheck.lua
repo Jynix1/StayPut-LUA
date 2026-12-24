@@ -35,10 +35,10 @@ end
 local decodeOK, data = pcall(json.decode, body)
 local latestVer = data.tag_name
 
-if latestVer ~= "v"..gamever then
-	updStatus = "outdated"
-elseif latestVer == "v"..gamever then
+if (latestVer == "v"..gamever) or (latestVer == gamever) then
 	updStatus = "uptodate"
+elseif latestVer ~= "v"..gamever then
+	updStatus = "outdated"
 end
 
 love.thread.getChannel("result"):push(updStatus)

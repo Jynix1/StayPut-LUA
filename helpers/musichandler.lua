@@ -52,6 +52,15 @@ local function update(dt)
     play()
 end
 
+local function pause()
+    for _, music in pairs(Music) do
+        if music:isPlaying() then
+            pausedAt = music:tell("seconds")
+            music:pause()
+        end
+    end
+end
+
 local function reset()
     for _, music in pairs(Music) do
         music:stop()
@@ -65,6 +74,7 @@ end
 
 return {
     update = update,
+    pause = pause,
     MusicData = MusicData,
     reset = reset,
 }

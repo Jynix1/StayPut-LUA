@@ -1,5 +1,5 @@
 function love.conf(t)
-    t.title = "StayPut"
+    t.window.title = "StayPut"
     t.version = "11.5"
     t.window.width = 1066
     t.window.height = 600

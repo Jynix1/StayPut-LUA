@@ -24,7 +24,7 @@ jobs:
         env:
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          if ($env:COMMIT_MESSAGE -match '(?im)^\s*v\s*:\s*(\d+\.\d+\.\d+)\s*$') {
+          if ($env:COMMIT_MESSAGE -match '(?im)^\s*v\s*:\s*(\d+\.\d+\.\d+)') {
             "custom_tag=v$($Matches[1])" >> $env:GITHUB_OUTPUT
           } elseif ($env:COMMIT_MESSAGE -match '(?im)^\s*v\s*:') {
             throw "Version must use the format v:1.2.3"

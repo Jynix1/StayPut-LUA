@@ -287,11 +287,11 @@ function object:new(x, y, obj)
         end)
         instance.particlesSystem = love.graphics.newParticleSystem(canvas)
         instance.particlesSystem:setParticleLifetime(2,2.5)
-        instance.particlesSystem:setSizes(0.4,0)
-        instance.particlesSystem:setLinearDamping(2.5)
+        instance.particlesSystem:setSizes(0.35,0)
+        instance.particlesSystem:setLinearDamping(3)
         instance.particlesSystem:setColors(0.35,0.35,0.35,1,0.35,0.35,0.35,0)
-        instance.particlesSystem:setSpread(math.pi/1.75)
-        instance.particlesSystem:setSpeed(450,700)
+        instance.particlesSystem:setSpread(math.pi/3)
+        instance.particlesSystem:setSpeed(400,700)
 
         instance.shootsfx = love.audio.newSource("sounds/sfx/bigshot.mp3","static")
         instance.shootsfx:setVolume(0.4)
@@ -507,6 +507,7 @@ function object:draw() ----------------                                         
         love.graphics.draw(self.particlesSystem,0,0)
         love.graphics.draw(self.texture,x,y,r,sX,sY,500/2,500/2)
     end
+    love.graphics.setColor(1, 1, 1, 1)
 end
 
 function object:update(dt)

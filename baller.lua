@@ -26,7 +26,7 @@ function Player.new(world, x, y)
     
     instance.statusEffects = {
     
-    { id = "slowness", name = "Slowness", duration = 5, level = 2 },
+        { id = "slowness", name = "Slowness", duration = 5, level = 2 },
     
     }
 
@@ -169,10 +169,18 @@ function Player.new(world, x, y)
     instance.dmgfont = love.graphics.newFont("fonts/byteb.ttf",58)
     instance.damageNumbers = {}
 
+    instance.afterImages = {}
+    instance.afterImageDelay = 0
+    instance.afterImageDelayMax = 0.015
+
+    instance.bighitSound = love.audio.newSource("sounds/sfx/bos_clone/bighit.mp3", "static")
+
     return instance
 end
 
 function Player:draw()--------------------------------------------------------------------------------------------------------- drawing function
+    love.graphics.push("all")
+    love.graphics.setBlendMode("alpha", "alphamultiply")
 
     local alpha = 1
     if self.invulnTimer and self.invulnTimer > 0 then
@@ -184,6 +192,12 @@ function Player:draw()----------------------------------------------------------
     love.graphics.draw(self.pSystem2, 0, 0)
     love.graphics.draw(self.damagePSystem, 0, 0)
     love.graphics.draw(self.starbouncePSystem, 0, 0)
+
+    for i = 1, #self.afterImages do
+        local afterImage = self.afterImages[i]
+        love.graphics.setColor(1, 1, 1, afterImage.alpha)
+        love.graphics.draw(afterImage.image, afterImage.x, afterImage.y, afterImage.angle, afterImage.scaleX, afterImage.scaleY, afterImage.image:getWidth()/2, afterImage.image:getHeight()/2)
+    end
 
     if not IntroPlaying then
         if self.hp == 4 then
@@ -232,6 +246,8 @@ function Player:draw()----------------------------------------------------------
             love.graphics.print(item.num,item.x,item.y,0,1-item.bouncy,1+item.bouncy)
         end
     end
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.pop()
 end
 
 function Player:jump(force)
@@ -287,7 +303,7 @@ function Player:jump(force)
         self.canJump = false
 
         self.pSystem2:setPosition(cx+15, cy+25)
-        self.pSystem2:emit(30)
+        self.pSystem2:emit(15)
     else
         if self.DoubleJumps > 0 then
             local vx,vy = self.body:getLinearVelocity()
@@ -297,7 +313,7 @@ function Player:jump(force)
             self.doublejumpsfx:clone():play()
 
             self.pSystem2:setPosition(cx+15, cy+25)
-            self.pSystem2:emit(30)
+            self.pSystem2:emit(15)
         end
     end
 end
@@ -500,8 +516,15 @@ function Player:takeBarDamage(amount)
             vulnerable = vulnerable + effect.level
         end
     end
+	local resistance = 0
+	for _, effect in ipairs(self.statusEffects) do
+		if effect.id == "resistance" then
+			resistance = resistance + effect.level
+		end
+	end
 
     local finalamount = amount * (1 + vulnerable/10)
+    finalamount = finalamount * (1 - resistance/10)
 
     self.hpBar = math.max(0, self.hpBar - finalamount)
     AchievementData.chipDamageTaken = AchievementData.chipDamageTaken + amount
@@ -646,7 +669,7 @@ function Player:update(dt)                                                     -
     self.maxDoubleJumps = extraJumps
     self:resetDoubleJumps()
     self.dashCDReduction = lessDashCD
-    
+
     self.dashDamageTimer = math.max(0, self.dashDamageTimer - dt)
 
     if self.dashDamageTimer > 0 then
@@ -660,6 +683,13 @@ function Player:update(dt)                                                     -
 
                 local distance = math.sqrt((bx - px)^2 + (by - py)^2)
                 if distance <= (self.radius + boss.size + 4) then
+                    if boss.dashDamageTimer > 0 then
+                        self.bighitSound:clone():play()
+                        table.insert(self.statusEffects, { id = "resistance", name = "Resistance", duration = 3, level = 5 })
+                        self:QueueHeal(0,0.5,0)
+                        gameStopTimer = 0.2
+                    end
+
                     local damage = 2 + math.floor(spd * 0.025 + 15-(self.dashDamageTimer*30))
                     boss:takeDamage(damage)
                     self:spawndmgnum(damage,3,bx,by,1,1,{1, 0, 0})
@@ -714,6 +744,33 @@ function Player:update(dt)                                                     -
     self.pSystem2:update(dt)
     self.damagePSystem:update(dt)
     self.starbouncePSystem:update(dt)
+
+    if self.afterImages and #self.afterImages > 0 then
+        for i = #self.afterImages, 1, -1 do
+            local afterImage = self.afterImages[i]
+            afterImage.alpha = afterImage.alpha - dt*4
+            if afterImage.alpha <= 0 then
+                table.remove(self.afterImages, i)
+            end
+        end
+    end
+
+    self.afterImageDelay = math.max(0, self.afterImageDelay - dt)
+
+    local vx,vy = self.body:getLinearVelocity()
+    local m = math.sqrt(vx * vx + vy * vy)
+    if m > 0 and self.afterImageDelay <= 0 then
+        table.insert(self.afterImages, {
+            image = self.currentImage,
+            x = self.body:getX(),
+            y = self.body:getY(),
+            angle = self.body:getAngle(),
+            scaleX = (self.radius*2)/self.currentImage:getWidth(),
+            scaleY = (self.radius*2)/self.currentImage:getHeight(),
+            alpha = 0.55*(m/1000)
+        })
+        self.afterImageDelay = self.afterImageDelayMax
+    end
 
     if next(self.statusEffects) ~= nil then
         for i = #self.statusEffects, 1, -1 do

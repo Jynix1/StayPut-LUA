@@ -45,6 +45,7 @@ function gameoverHelper.drawGAMEOVER(gameoverTimeAt,gameoverOptions,gameoverSele
 	end
 	love.graphics.setColor(rgb, rgb, rgb, alpha)
 	love.graphics.rectangle("fill", 0, 0, 1066, 800)
+	love.graphics.setColor(1, 1, 1, 1)
 end
 
 return gameoverHelper

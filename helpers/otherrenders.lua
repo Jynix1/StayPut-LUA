@@ -1,5 +1,63 @@
 local otherrenders = {}
 
+-- Converts HSV to RGB. (input and output range: 0 - 1) Taken from the LOVE2D documentation.
+
+local function HSV(h, s, v)
+    if s <= 0 then return v,v,v end
+    h = h*6
+    local c = v*s
+    local x = (1-math.abs((h%2)-1))*c
+    local m,r,g,b = (v-c), 0, 0, 0
+    if h < 1 then
+        r, g, b = c, x, 0
+    elseif h < 2 then
+        r, g, b = x, c, 0
+    elseif h < 3 then
+        r, g, b = 0, c, x
+    elseif h < 4 then
+        r, g, b = 0, x, c
+    elseif h < 5 then
+        r, g, b = x, 0, c
+    else
+        r, g, b = c, 0, x
+    end
+    return r+m, g+m, b+m
+end
+
+local canvas = love.graphics.newCanvas(500,500)
+canvas:renderTo(function ()
+	love.graphics.clear(0,0,0)
+	love.graphics.setColor(1,1,1,1)
+	love.graphics.rectangle("fill",0,0,500,500)
+end)
+
+local decorativeParticles = love.graphics.newParticleSystem(canvas)
+decorativeParticles:setSizes(0.03,0)
+decorativeParticles:setParticleLifetime(4.5,5)
+decorativeParticles:setEmissionArea("uniform",1500,0)
+decorativeParticles:setEmissionRate(0) -- (FOR TESTING THIS WILL START ABOVE 0) should be changed when round starts, ends, boss.. etc
+decorativeParticles:setPosition(0,725)
+decorativeParticles:setLinearAcceleration(0,-35)
+
+local Hue = 1
+
+function otherrenders.update(dt)
+	decorativeParticles:update(dt)
+	local ongoing,level = RoundData.ongoing,RoundData.level
+	if ongoing and level > 0 then
+		if level > 10 then
+			decorativeParticles:setEmissionRate(120)
+		elseif level > 0 then
+			decorativeParticles:setEmissionRate(75)
+		end
+	else
+		decorativeParticles:setEmissionRate(1)
+	end
+	local r,g,b = HSV(Hue,1,1)
+	Hue = (Hue + dt*0.1)%1
+	decorativeParticles:setColors(r,g,b,1)
+end
+
 function otherrenders.drawPlayerUI() -- drawing all the player UI elements like health bar, status effects, etc
 	local self = player
 	local hpBar = self.hpBar or 100
@@ -116,6 +174,7 @@ function otherrenders.drawPlayerUI() -- drawing all the player UI elements like 
 	end
 
 	love.graphics.pop()
+	love.graphics.setColor(1, 1, 1, 1)
 end
 
 function otherrenders.drawIndicator() -- Drawing the player indicator on the screen when the player is offscreen
@@ -158,6 +217,9 @@ function otherrenders.drawFloor()
 
 	local fx = floorBody:getX() - (floorWidth / 2)
 	local fy = floorBody:getY() - (floorHeight / 2)
+
+	love.graphics.setColor(1,1,1,1)
+	love.graphics.draw(decorativeParticles)
 
 	love.graphics.setColor(0, 0, 0, 1)
 	love.graphics.rectangle("fill", fx, fy, floorWidth, floorHeight)

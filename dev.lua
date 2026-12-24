@@ -13,6 +13,7 @@ local mainOptions = {
 	"FPS counter",
 	"heal",
 	"extend round",
+	"boss behavior",
 }
 
 local spawnOptions = {
@@ -25,7 +26,7 @@ local spawnOptions = {
 	{ name = "Tripmine", type = "object", id = "tripmine" },
 	{ name = "Cannon", type = "object", id = "cannon" },
 	{ name = "Popper", type = "object", id = "popper" },
-	{ name = "Boss: Clone", type = "boss", id = "clone" },
+	{ name = "Boss: Clone", type = "boss", id = "boss1" },
 	{ name = "Back", type = "back" },
 }
 
@@ -37,6 +38,82 @@ local function close()
 	Dev.selected = 1
 end
 
+local function enableBossBehaviorSelection(boss, behaviorModule)
+	if boss.devBehaviorHandlers or not boss.behaviors then
+		return
+	end
+
+	local handlers = {}
+	for name, behavior in pairs(boss.behaviors) do
+		if type(behavior) == "function" then
+			handlers[name] = behavior
+		end
+	end
+	if not handlers.follow then
+		return
+	end
+
+	boss.devBehaviorHandlers = handlers
+	boss.devBehaviorModule = behaviorModule
+	if handlers.charge and behaviorModule then
+		local charge = handlers.charge
+		handlers.charge = function()
+			local previousBody = behaviorModule.newBody
+			behaviorModule.newBody = boss.newBody
+			local succeeded, err = pcall(charge)
+			behaviorModule.newBody = previousBody
+			if not succeeded then
+				error(err, 0)
+			end
+		end
+	end
+	boss.devSelectedBehavior = handlers[boss.currentbehavior] and boss.currentbehavior or "follow"
+	boss.behaviors.follow = function()
+		local behaviorName = boss.devSelectedBehavior
+		boss.currentbehavior = behaviorName
+		handlers[behaviorName]()
+	end
+end
+
+local function bossBehaviorOptions()
+	local available = {}
+	for _, boss in ipairs(bosses) do
+		enableBossBehaviorSelection(boss)
+		for name in pairs(boss.devBehaviorHandlers or {}) do
+			available[name] = true
+		end
+	end
+
+	local options = {}
+	for name in pairs(available) do
+		table.insert(options, { name = name, type = "behavior", id = name })
+	end
+	table.sort(options, function(a, b)
+		return a.name < b.name
+	end)
+
+	if #options == 0 then
+		table.insert(options, { name = "Spawn a boss first", type = "info" })
+	end
+	table.insert(options, { name = "Back", type = "back" })
+	return options
+end
+
+local function selectBossBehaviorOption()
+	local option = bossBehaviorOptions()[Dev.selected]
+	if option.type == "back" then
+		Dev.screen = "main"
+		Dev.selected = #mainOptions
+	elseif option.type == "behavior" then
+		for _, boss in ipairs(bosses) do
+			enableBossBehaviorSelection(boss)
+			if boss.devBehaviorHandlers and boss.devBehaviorHandlers[option.id] then
+				boss.devSelectedBehavior = option.id
+			end
+		end
+	end
+end
+
 local function spawnSelected()
 	local option = spawnOptions[Dev.selected]
 	if option.type == "back" then
@@ -46,8 +123,10 @@ local function spawnSelected()
 		local object = require("objects")
 		table.insert(objects, object:new(533, 0, option.id))
 	elseif option.type == "boss" then
-		local boss = require("bosses")
-		table.insert(bosses, boss:new(533, 0, option.id))
+		local boss = require("bosses." .. option.id)
+		local instance = boss:new(533, 0)
+		enableBossBehaviorSelection(instance, boss)
+		table.insert(bosses, instance)
 	end
 end
 
@@ -116,6 +195,9 @@ local function selectMainOption()
 		if RoundData then
 			RoundData.time = RoundData.time + 30
 		end
+	elseif Dev.selected == 8 then
+		Dev.screen = "boss behavior"
+		Dev.selected = 1
 	end
 end
 
@@ -124,6 +206,8 @@ local function currentOptions()
 		return spawnOptions
 	elseif Dev.screen == "upgrades" then
 		return upgradeOptions()
+	elseif Dev.screen == "boss behavior" then
+		return bossBehaviorOptions()
 	elseif Dev.screen == "camera" then
 		return {}
 	end
@@ -180,10 +264,12 @@ function Dev.keypressed(key)
 			returnToMain(2)
 		elseif Dev.screen == "upgrades" then
 			returnToMain(3)
+		elseif Dev.screen == "boss behavior" then
+			returnToMain(#mainOptions)
 		else
 			close()
 		end
-	elseif key == "up" or key == "w" then
+	elseif key == "up" or key == Keybinds["Up"] then
 		Dev.selected = (Dev.selected - 2) % #currentOptions() + 1
 	elseif key == "down" or key == "s" then
 		Dev.selected = Dev.selected % #currentOptions() + 1
@@ -192,6 +278,8 @@ function Dev.keypressed(key)
 			spawnSelected()
 		elseif Dev.screen == "upgrades" then
 			selectUpgradeOption()
+		elseif Dev.screen == "boss behavior" then
+			selectBossBehaviorOption()
 		else
 			selectMainOption()
 		end
@@ -216,7 +304,8 @@ function Dev.draw()
 	local options = currentOptions()
 	local width = 370
 	local isSubmenu = Dev.screen ~= "main"
-	local height = Dev.screen == "camera" and 260 or (isSubmenu and (132 + #options * 26) or 356)
+	local height = Dev.screen == "camera" and 260
+		or (isSubmenu and (132 + #options * 26) or (356 + math.max(0, #mainOptions - 7) * 26))
 	local x, y = 24, 24
 	local playerHP = player and player.hp or 0
 	local playerMaxHP = player and player.maxHP or 0
@@ -239,7 +328,8 @@ function Dev.draw()
 	love.graphics.setColor(1, 1, 0, 1)
 	local title = Dev.screen == "spawn" and "SPAWN"
 		or (Dev.screen == "upgrades" and "GIVE UPGRADES"
-			or (Dev.screen == "camera" and "CAMERA CONTROLS" or "debugger and tester"))
+			or (Dev.screen == "boss behavior" and "BOSS BEHAVIOR"
+				or (Dev.screen == "camera" and "CAMERA CONTROLS" or "debugger and tester")))
 	love.graphics.print(title, x + 18, y + 14)
 
 	local firstOptionY
@@ -273,10 +363,11 @@ function Dev.draw()
 	end
 
 	love.graphics.setColor(0.75, 0.75, 0.75, 1)
+	local menuMoveControls = Keybinds["Up"] .. "/S: move"
 	local controls = Dev.screen == "camera" and "Esc: back to menu"
-		or (Dev.screen == "spawn" and "W/S: move  Enter: spawn  Esc: back"
-		or (Dev.screen == "upgrades" and "W/S: move  Enter: give  Esc: back"
-			or "W/S: move  Enter: select  `: close"))
+		or (Dev.screen == "spawn" and menuMoveControls .. "  Enter: spawn  Esc: back"
+		or (Dev.screen == "upgrades" and menuMoveControls .. "  Enter: give  Esc: back"
+			or menuMoveControls .. "  Enter: select  `: close"))
 	love.graphics.print(controls, x + 18, y + height - 27)
 	love.graphics.pop()
 end

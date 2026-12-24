@@ -9,7 +9,7 @@ print(love.getVersion())
 print(love.graphics.getRendererInfo())
 print("\n")
 
-GAME_VER = "v0.1.5"
+GAME_VER = "v0.1.8"
 
 local updNotifTime = 0
 
